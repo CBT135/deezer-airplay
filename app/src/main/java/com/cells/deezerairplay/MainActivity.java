@@ -48,6 +48,8 @@ public final class MainActivity extends Activity implements AirPlayManager.State
 
     private static final String TAG = "DeezerAirPlay";
     private static final String HOME = "https://www.deezer.com/fr/";
+    /** Signed-in entry point of the web player (the bare home page may show the offers instead). */
+    private static final String PLAYER = "https://www.deezer.com/fr/channels/explore";
 
     private final AirPlayManager airplay = AirPlayManager.get();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -86,7 +88,7 @@ public final class MainActivity extends Activity implements AirPlayManager.State
         discovery.start();
         airplay.addListener(this);
         updateButtons();
-        if (state == null) web.loadUrl(HOME);
+        if (state == null) web.loadUrl(startUrl());
         else web.restoreState(state);
     }
 
@@ -116,7 +118,7 @@ public final class MainActivity extends Activity implements AirPlayManager.State
         Button homeBtn = new Button(this);
         homeBtn.setAllCaps(false);
         homeBtn.setText("Lecteur");
-        homeBtn.setOnClickListener(v -> web.loadUrl(HOME));
+        homeBtn.setOnClickListener(v -> web.loadUrl(startUrl()));
         bar.addView(homeBtn);
 
         Button reloadBtn = new Button(this);
@@ -333,6 +335,20 @@ public final class MainActivity extends Activity implements AirPlayManager.State
 
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
                 Log.i(TAG, "page: " + url + " | session Deezer : " + (hasDeezerSession() ? "oui" : "non"));
+                // Deezer's home sends a signed-in tablet to its offers page: go back to the player instead
+                if (isOffersPage(url) && hasDeezerSession() && !offersRedirectDone) {
+                    offersRedirectDone = true;
+                    String target = startUrl();
+                    if (!isOffersPage(target)) {
+                        Log.i(TAG, "offres -> lecteur : " + target);
+                        v.stopLoading();
+                        v.loadUrl(target);
+                    }
+                }
+            }
+
+            @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
+                if (isPlayerPage(url)) prefs.edit().putString("lastPlayerUrl", url).apply();
             }
 
             @Override public void onPageFinished(WebView v, String url) {
@@ -346,6 +362,27 @@ public final class MainActivity extends Activity implements AirPlayManager.State
                 return true;
             }
         });
+    }
+
+    private boolean offersRedirectDone;
+
+    /** Last Deezer player page visited (SPA navigation included), else the generic entry point. */
+    private String startUrl() {
+        String last = prefs.getString("lastPlayerUrl", null);
+        return last != null ? last : PLAYER;
+    }
+
+    private static boolean isOffersPage(String url) {
+        return url != null && url.contains("deezer.com") && (url.contains("/offers") || url.contains("/offres"));
+    }
+
+    private static boolean isPlayerPage(String url) {
+        if (url == null || !url.startsWith("https://www.deezer.com/")) return false;
+        String[] excluded = {"/offers", "/offres", "/login", "/register", "/signup", "/account", "/payment",
+                "/legal", "/company", "/features", "/download", "/__dzap/"};
+        for (String e : excluded) if (url.contains(e)) return false;
+        String path = android.net.Uri.parse(url).getPath();
+        return path != null && path.length() > 4;   // more than just "/fr/"
     }
 
     /** True when Deezer's login cookie is present (its value is never logged). */
