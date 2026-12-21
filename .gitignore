@@ -1,0 +1,10 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+devtest/build/
+devtest/*.bin
+devtest/*.raw
+devtest/*.log
+devtest/alac_decode
