@@ -59,10 +59,44 @@ public final class MdnsProbe {
         for (Result r : discover(timeoutMs)) {          // some responders only answer multicast queries
             if (r.host.equals(host)) return r;
         }
+        log("pas de réponse DNS-SD de " + host + ", essai des ports courants");
         for (int port : FALLBACK_PORTS) {
             if (isRtsp(host, port)) return new Result(host, host, port, false);
         }
+        log("ports courants fermés, balayage complet des ports de " + host);
+        List<Integer> open = scanOpenPorts(host, 25_000);
+        log("ports ouverts sur " + host + " : " + open);
+        for (int port : open) {
+            if (isRtsp(host, port)) return new Result(host, host, port, false);
+        }
         return null;
+    }
+
+    /** TCP connect scan of ports 1-65535, 128 in parallel, bounded in time. */
+    public static List<Integer> scanOpenPorts(String host, int maxMs) {
+        final List<Integer> open = new ArrayList<>();
+        final java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger(1);
+        final long end = System.currentTimeMillis() + maxMs;
+        Thread[] workers = new Thread[128];
+        for (int w = 0; w < workers.length; w++) {
+            workers[w] = new Thread(() -> {
+                int port;
+                while ((port = next.getAndIncrement()) <= 65535 && System.currentTimeMillis() < end) {
+                    try (Socket s = new Socket()) {
+                        s.connect(new InetSocketAddress(host, port), 400);
+                        synchronized (open) { open.add(port); }
+                    } catch (IOException ignored) {
+                    }
+                }
+            });
+            workers[w].start();
+        }
+        for (Thread t : workers) {
+            try { t.join(); } catch (InterruptedException ignored) { }
+        }
+        if (next.get() <= 65535) log("balayage interrompu au port " + next.get() + " (temps écoulé)");
+        java.util.Collections.sort(open);
+        return open;
     }
 
     // ------------------------------------------------------------------ query
@@ -70,6 +104,8 @@ public final class MdnsProbe {
     private static List<Result> query(String target, int timeoutMs) {
         Map<String, Result> results = new LinkedHashMap<>();
         if (timeoutMs <= 0) return new ArrayList<>(results.values());
+        Thread mc = new Thread(() -> listenMulticast(timeoutMs + 300, results), "mdns-multicast");
+        mc.start();
         try (DatagramSocket s = new DatagramSocket()) {
             byte[] q = buildQuery();
             InetAddress addr = InetAddress.getByName(target);
@@ -92,8 +128,9 @@ public final class MdnsProbe {
                     continue;
                 }
                 try {
-                    for (Result r : parse(Arrays.copyOf(buf, dp.getLength()), dp.getAddress().getHostAddress())) {
-                        results.put(r.name + "|" + r.host, r);
+                    List<Result> rs = parse(Arrays.copyOf(buf, dp.getLength()), dp.getAddress().getHostAddress());
+                    synchronized (results) {
+                        for (Result r : rs) results.put(r.name + "|" + r.host, r);
                     }
                 } catch (RuntimeException ignored) {
                     // malformed packet
@@ -101,7 +138,61 @@ public final class MdnsProbe {
             }
         } catch (IOException ignored) {
         }
-        return new ArrayList<>(results.values());
+        try {
+            mc.join();
+        } catch (InterruptedException ignored) {
+        }
+        synchronized (results) {
+            return new ArrayList<>(results.values());
+        }
+    }
+
+    /** Receives answers multicast on 224.0.0.251:5353 (needs a Wi-Fi MulticastLock on Android). */
+    private static void listenMulticast(int timeoutMs, Map<String, Result> results) {
+        java.net.MulticastSocket ms = null;
+        try {
+            ms = new java.net.MulticastSocket(null);
+            ms.setReuseAddress(true);
+            ms.bind(new InetSocketAddress(5353));
+            ms.joinGroup(InetAddress.getByName("224.0.0.251"));
+            long end = System.currentTimeMillis() + timeoutMs;
+            byte[] buf = new byte[9000];
+            while (true) {
+                long left = end - System.currentTimeMillis();
+                if (left <= 0) break;
+                ms.setSoTimeout((int) left);
+                DatagramPacket dp = new DatagramPacket(buf, buf.length);
+                try {
+                    ms.receive(dp);
+                } catch (SocketTimeoutException e) {
+                    break;
+                }
+                try {
+                    List<Result> rs = parse(Arrays.copyOf(buf, dp.getLength()), dp.getAddress().getHostAddress());
+                    synchronized (results) {
+                        for (Result r : rs) results.put(r.name + "|" + r.host, r);
+                    }
+                } catch (RuntimeException ignored) {
+                }
+            }
+        } catch (IOException e) {
+            log("écoute multicast impossible : " + e.getMessage());
+        } finally {
+            if (ms != null) ms.close();
+        }
+    }
+
+    // ------------------------------------------------------------------ logging
+
+    public interface Logger { void log(String msg); }
+
+    private static volatile Logger logger;
+
+    public static void setLogger(Logger l) { logger = l; }
+
+    private static void log(String msg) {
+        Logger l = logger;
+        if (l != null) l.log(msg); else System.out.println(msg);
     }
 
     static byte[] buildQuery() {

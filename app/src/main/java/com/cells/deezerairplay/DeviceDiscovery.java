@@ -60,7 +60,14 @@ public final class DeviceDiscovery {
     /** Our own DNS-SD query, in addition to NsdManager (unreliable on some Huawei/EMUI builds). */
     public void refresh() {
         new Thread(() -> {
-            List<MdnsProbe.Result> res = MdnsProbe.discover(2500);
+            android.net.wifi.WifiManager.MulticastLock lock = AirPlayManager.get().multicastLock();
+            List<MdnsProbe.Result> res;
+            try {
+                res = MdnsProbe.discover(2500);
+            } finally {
+                if (lock != null) lock.release();
+            }
+            Log.i(TAG, "probe discovery: " + res);
             main.post(() -> {
                 for (MdnsProbe.Result r : res) {
                     boolean dup = false;

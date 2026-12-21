@@ -72,12 +72,14 @@ public final class MainActivity extends Activity implements AirPlayManager.State
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("settings", MODE_PRIVATE);
+        airplay.init(this);
         hookJs = readAsset("hook.js");
         buildUi();
         setupWebView();
         discovery = new DeviceDiscovery(this, list -> {
             devices.clear();
             devices.addAll(list);
+            Log.i(TAG, "devices: " + list);
         });
         discovery.start();
         airplay.addListener(this);

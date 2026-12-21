@@ -48,7 +48,29 @@ public final class AirPlayManager implements RaopClient.Listener {
     private volatile boolean hooked;
     private volatile boolean quiet;   // hides the first failure while we look for the right port
 
-    private AirPlayManager() {}
+    private volatile String lastProbeLog;
+    private android.net.wifi.WifiManager wifi;
+
+    private AirPlayManager() {
+        MdnsProbe.setLogger(msg -> {
+            Log.i(TAG, "probe: " + msg);
+            lastProbeLog = msg;
+        });
+    }
+
+    public void init(android.content.Context ctx) {
+        wifi = (android.net.wifi.WifiManager) ctx.getApplicationContext()
+                .getSystemService(android.content.Context.WIFI_SERVICE);
+    }
+
+    /** Lets this app receive mDNS multicast answers while running (Android drops them otherwise). */
+    android.net.wifi.WifiManager.MulticastLock multicastLock() {
+        if (wifi == null) return null;
+        android.net.wifi.WifiManager.MulticastLock l = wifi.createMulticastLock("DeezerAirPlay:mdns");
+        l.setReferenceCounted(false);
+        l.acquire();
+        return l;
+    }
 
     public void addListener(StateListener l) { listeners.add(l); }
 
@@ -85,11 +107,19 @@ public final class AirPlayManager implements RaopClient.Listener {
             }
             // Wrong or changed port: ask the receiver which port its AirPlay service uses
             onState(RaopClient.State.CONNECTING, "recherche du port AirPlay de " + d.host);
-            MdnsProbe.Result r = MdnsProbe.resolveHost(d.host, 2500);
+            lastProbeLog = null;
+            android.net.wifi.WifiManager.MulticastLock lock = multicastLock();
+            MdnsProbe.Result r;
+            try {
+                r = MdnsProbe.resolveHost(d.host, 2500);
+            } finally {
+                if (lock != null) lock.release();
+            }
             quiet = false;
             if (r == null) {
                 onState(RaopClient.State.ERROR, "aucun service AirPlay trouvé sur " + d.host
-                        + ". Vérifie que l'ampli est allumé (ou en veille réseau) et sur le même Wi-Fi.");
+                        + (lastProbeLog != null ? " (" + lastProbeLog + ")" : "")
+                        + ". Vérifie l'adresse IP de l'ampli et qu'il est allumé.");
                 return;
             }
             Log.i(TAG, "resolved " + r);
