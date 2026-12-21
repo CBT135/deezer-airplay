@@ -2,6 +2,30 @@
 // and hands the decoded PCM (16-bit stereo) to the app, which streams it over AirPlay.
 // Capture runs in an AudioWorklet (audio thread); ScriptProcessor is only a fallback.
 (function () {
+  // Look like a Windows desktop browser: Deezer sends tablets to its offers page.
+  try {
+    var real = navigator.userAgentData;
+    var brands = real ? real.brands : [];
+    var fake = {
+      brands: brands,
+      mobile: false,
+      platform: 'Windows',
+      getHighEntropyValues: function (hints) {
+        var base = real && real.getHighEntropyValues ? real.getHighEntropyValues(hints) : Promise.resolve({});
+        return base.then(function (v) {
+          v = Object.assign({}, v, { brands: brands, mobile: false, platform: 'Windows',
+            platformVersion: '15.0.0', architecture: 'x86', bitness: '64', model: '', wow64: false });
+          return v;
+        });
+      },
+      toJSON: function () { return { brands: brands, mobile: false, platform: 'Windows' }; }
+    };
+    var P = Navigator.prototype;
+    Object.defineProperty(P, 'userAgentData', { get: function () { return fake; }, configurable: true });
+    Object.defineProperty(P, 'platform', { get: function () { return 'Win32'; }, configurable: true });
+    Object.defineProperty(P, 'maxTouchPoints', { get: function () { return 0; }, configurable: true });
+  } catch (e) {}
+
   if (window.__dzap) return;
   window.__dzap = true;
   if (typeof DzAirPlay === 'undefined') return;

@@ -48,14 +48,13 @@ public final class MainActivity extends Activity implements AirPlayManager.State
 
     private static final String TAG = "DeezerAirPlay";
     private static final String HOME = "https://www.deezer.com/fr/";
-    /** Signed-in entry point of the web player (the bare home page may show the offers instead). */
-    private static final String PLAYER = "https://www.deezer.com/fr/channels/explore";
 
     private final AirPlayManager airplay = AirPlayManager.get();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<DeviceDiscovery.Device> devices = new ArrayList<>();
 
     private SharedPreferences prefs;
+
     private DeviceDiscovery discovery;
     private WebView web;
     private Button deviceBtn, connectBtn;
@@ -243,7 +242,7 @@ public final class MainActivity extends Activity implements AirPlayManager.State
                     String t = input.getText().toString().trim();
                     if (t.isEmpty()) return;
                     String host = t;
-                    int port = 5000;
+                    int port = t.equals(prefs.getString("host", "")) ? prefs.getInt("port", 5000) : 5000;
                     int c = t.lastIndexOf(':');
                     if (c > 0) {
                         host = t.substring(0, c);
@@ -309,7 +308,37 @@ public final class MainActivity extends Activity implements AirPlayManager.State
         s.setLoadWithOverviewMode(true);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
-        s.setUserAgentString(desktopUserAgent(s.getUserAgentString()));
+        String ua = desktopUserAgent(s.getUserAgentString());
+        s.setUserAgentString(ua);
+        // Client hints (Sec-CH-UA-Platform/Mobile headers) would still say "Android, mobile"
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            Matcher m = Pattern.compile("Chrome/(\\d+)").matcher(ua);
+            String major = m.find() ? m.group(1) : "120";
+            java.util.List<androidx.webkit.UserAgentMetadata.BrandVersion> brands = new java.util.ArrayList<>();
+            brands.add(new androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
+                    .setBrand("Chromium").setMajorVersion(major).setFullVersion(major + ".0.0.0").build());
+            brands.add(new androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
+                    .setBrand("Google Chrome").setMajorVersion(major).setFullVersion(major + ".0.0.0").build());
+            brands.add(new androidx.webkit.UserAgentMetadata.BrandVersion.Builder()
+                    .setBrand("Not=A?Brand").setMajorVersion("99").setFullVersion("99.0.0.0").build());
+            androidx.webkit.WebSettingsCompat.setUserAgentMetadata(s, new androidx.webkit.UserAgentMetadata.Builder()
+                    .setBrandVersionList(brands)
+                    .setFullVersion(major + ".0.0.0")
+                    .setPlatform("Windows")
+                    .setPlatformVersion("15.0.0")
+                    .setArchitecture("x86")
+                    .setBitness(64)
+                    .setMobile(false)
+                    .setModel("")
+                    .setWow64(false)
+                    .build());
+            Log.i(TAG, "client hints: Windows desktop");
+        } else {
+            Log.i(TAG, "client hints: non modifiables sur ce WebView");
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(s, Collections.<String>emptySet());
+        }
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
 
@@ -369,7 +398,8 @@ public final class MainActivity extends Activity implements AirPlayManager.State
     /** Last Deezer player page visited (SPA navigation included), else the generic entry point. */
     private String startUrl() {
         String last = prefs.getString("lastPlayerUrl", null);
-        return last != null ? last : PLAYER;
+        if (last != null && !isPlayerPage(last)) last = null;
+        return last != null ? last : HOME;
     }
 
     private static boolean isOffersPage(String url) {
@@ -379,7 +409,7 @@ public final class MainActivity extends Activity implements AirPlayManager.State
     private static boolean isPlayerPage(String url) {
         if (url == null || !url.startsWith("https://www.deezer.com/")) return false;
         String[] excluded = {"/offers", "/offres", "/login", "/register", "/signup", "/account", "/payment",
-                "/legal", "/company", "/features", "/download", "/__dzap/"};
+                "/legal", "/company", "/features", "/download", "/__dzap/", "/channels/"};
         for (String e : excluded) if (url.contains(e)) return false;
         String path = android.net.Uri.parse(url).getPath();
         return path != null && path.length() > 4;   // more than just "/fr/"
