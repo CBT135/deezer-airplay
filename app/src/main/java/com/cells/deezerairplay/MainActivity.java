@@ -60,6 +60,7 @@ public final class MainActivity extends Activity implements AirPlayManager.State
     private TextView status;
     private CheckBox keepScreen;
     private String hookJs;
+    private String workletJs;
 
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
@@ -74,6 +75,7 @@ public final class MainActivity extends Activity implements AirPlayManager.State
         prefs = getSharedPreferences("settings", MODE_PRIVATE);
         airplay.init(this);
         hookJs = readAsset("hook.js");
+        workletJs = readAsset("capture-worklet.js");
         buildUi();
         setupWebView();
         discovery = new DeviceDiscovery(this, list -> {
@@ -189,7 +191,7 @@ public final class MainActivity extends Activity implements AirPlayManager.State
                 else if (now - airplay.getLastSoundMs() > 2000) audio = "silence (pause ?)";
                 else audio = "musique envoyée ✓";
                 text = "AirPlay connecté à " + airplay.getDeviceName() + " — " + audio
-                        + " (environ 2 s de décalage, normal)";
+                        + " (environ 3 s de décalage, normal)";
                 break;
             case ERROR:
                 text = "Erreur : " + airplay.getDetail();
@@ -301,7 +303,22 @@ public final class MainActivity extends Activity implements AirPlayManager.State
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(web, hookJs, Collections.singleton("*"));
         }
+        // Serve the capture worklet from Deezer's own origin so its security policy accepts it
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            android.webkit.ServiceWorkerController.getInstance().setServiceWorkerClient(
+                    new android.webkit.ServiceWorkerClient() {
+                        @Override
+                        public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebResourceRequest r) {
+                            return workletResponse(r.getUrl());
+                        }
+                    });
+        }
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, android.webkit.WebResourceRequest r) {
+                return workletResponse(r.getUrl());
+            }
+
             @Override public void onPageFinished(WebView v, String url) {
                 v.evaluateJavascript(hookJs, null);   // fallback for older WebViews (no-op if already injected)
                 CookieManager.getInstance().flush();
@@ -313,6 +330,15 @@ public final class MainActivity extends Activity implements AirPlayManager.State
                 return true;
             }
         });
+    }
+
+    private android.webkit.WebResourceResponse workletResponse(android.net.Uri url) {
+        if (url == null || url.getPath() == null || !url.getPath().endsWith("/__dzap/capture-worklet.js")) return null;
+        java.util.Map<String, String> headers = new java.util.HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        headers.put("Access-Control-Allow-Origin", "*");
+        return new android.webkit.WebResourceResponse("application/javascript", "utf-8", 200, "OK", headers,
+                new java.io.ByteArrayInputStream(workletJs.getBytes(StandardCharsets.UTF_8)));
     }
 
     /** Deezer only serves its web player to desktop browsers. */
@@ -329,6 +355,7 @@ public final class MainActivity extends Activity implements AirPlayManager.State
         @JavascriptInterface public boolean active() { return airplay.isStreaming(); }
         @JavascriptInterface public void hooked() { airplay.setHooked(); }
         @JavascriptInterface public void log(String msg) { Log.i(TAG, "js: " + msg); }
+        @JavascriptInterface public String workletSource() { return workletJs; }
     }
 
     // ------------------------------------------------------------------ lifecycle

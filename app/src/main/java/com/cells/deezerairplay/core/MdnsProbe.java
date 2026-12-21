@@ -39,7 +39,7 @@ public final class MdnsProbe {
     }
 
     private static final String SERVICE = "_raop._tcp.local";
-    private static final int[] FALLBACK_PORTS = {5000, 7000, 49152, 49153, 49154, 49155, 49156, 49157, 49158, 49159, 49160};
+    private static final int[] FALLBACK_PORTS = {1024, 5000, 7000, 49152, 49153, 49154, 49155, 49156, 49157, 49158, 49159, 49160};
 
     private MdnsProbe() {}
 

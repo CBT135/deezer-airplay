@@ -40,9 +40,9 @@ public final class RaopClient {
     public static final int FRAMES = 352;
     private static final int LATENCY = 2 * RATE;          // 2 s receiver latency
     private static final int SYNC_EVERY = 126;            // packets (~1 s)
-    private static final int PRIME_FRAMES = RATE / 4;     // wait for 250 ms of audio before playing
-    private static final int MAX_FRAMES = RATE * 3 / 2;   // above 1.5 s backlog...
-    private static final int TRIM_FRAMES = RATE / 3;      // ...trim back to 330 ms
+    private static final int PRIME_FRAMES = RATE * 3 / 4; // 750 ms cushion against WebView hiccups
+    private static final int MAX_FRAMES = RATE * 3;       // above 3 s backlog (clock drift)...
+    private static final int TRIM_FRAMES = RATE;          // ...trim back to 1 s
     private static final String USER_AGENT = "iTunes/7.6.2 (Windows; N;)";
 
     // Fixed AES key/IV and the same key already RSA-encrypted with the AirPort public key (from airtunes2).
@@ -53,7 +53,7 @@ public final class RaopClient {
     private static final String RSA_AES_KEY_B64 = "VjVbxWcmYgbBbhwBNlCh3K0CMNtWoB844BuiHGUJT51zQS7SDpMnlbBIobsKbfEJ3SCgWHRXjYWf7VQWRYtEcfx7ejA8xDIk5PSBYTvXP5dU2QoGrSBv0leDS6uxlEWuxBq3lIxCxpWO2YswHYKJBt06Uz9P2Fq2hDUwl3qOQ8oXb0OateTKtfXEwHJMprkhsJsGDrIc5W5NJFMAo6zCiM9bGSDeH2nvTlyW6bfI/Q0v0cDGUNeY3ut6fsoafRkfpCwYId+bg3diJh+uzw5htHDyZ2sN+BFYHzEfo8iv4KDxzeya9llqg6fRNQ8d5YjpvTnoeEQ9ye9ivjkBjcAfVw";
     private static final String AES_IV_B64 = "ePRBLI0XN5ArFaaz7ncNZw";
 
-    private final PcmBuffer buffer = new PcmBuffer(RATE * 4);
+    private final PcmBuffer buffer = new PcmBuffer(RATE * 6);
     private final SecureRandom random = new SecureRandom();
     private final Listener listener;
 
