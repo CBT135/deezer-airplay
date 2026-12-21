@@ -362,6 +362,19 @@ public final class MainActivity extends Activity implements AirPlayManager.State
                 return workletResponse(r.getUrl());
             }
 
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
+                String url = r.getUrl().toString();
+                if (r.isForMainFrame() && isOffersPage(url) && hasDeezerSession() && offersBlocked < 3) {
+                    offersBlocked++;
+                    String target = startUrl();
+                    Log.i(TAG, "navigation vers les offres bloquée -> " + stripQuery(target));
+                    if (!isOffersPage(target)) v.loadUrl(target);
+                    return true;
+                }
+                return false;
+            }
+
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
                 Log.i(TAG, "page: " + stripQuery(url) + " | session Deezer : " + (hasDeezerSession() ? "oui" : "non"));
                 // Deezer's home sends a signed-in tablet to its offers page: go back to the player instead
@@ -394,6 +407,7 @@ public final class MainActivity extends Activity implements AirPlayManager.State
     }
 
     private boolean offersRedirectDone;
+    private int offersBlocked;
 
     /** Last Deezer player page visited (SPA navigation included), else the generic entry point. */
     private String startUrl() {

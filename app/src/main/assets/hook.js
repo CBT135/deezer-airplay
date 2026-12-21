@@ -26,6 +26,26 @@
     Object.defineProperty(P, 'maxTouchPoints', { get: function () { return 0; }, configurable: true });
   } catch (e) {}
 
+  // Deezer's service worker fetches pages with the tablet's real identity (Android, mobile),
+  // which sends the next app start to the offers page: forbid it and remove any installed one.
+  try {
+    if (window.top === window && 'serviceWorker' in navigator) {
+      var SWC = ServiceWorkerContainer.prototype;
+      SWC.register = function () { return Promise.reject(new Error('service worker disabled by app')); };
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        if (!regs.length) return;
+        Promise.all(regs.map(function (r) { return r.unregister(); })).then(function () {
+          try { DzAirPlay.log('service worker removed: ' + regs.length); } catch (e) {}
+          // this page was served by the worker: load it again from the network, once
+          if (navigator.serviceWorker.controller && !sessionStorage.getItem('dzapSwReload')) {
+            sessionStorage.setItem('dzapSwReload', '1');
+            location.reload();
+          }
+        });
+      });
+    }
+  } catch (e) {}
+
   if (window.__dzap) return;
   window.__dzap = true;
   if (typeof DzAirPlay === 'undefined') return;
