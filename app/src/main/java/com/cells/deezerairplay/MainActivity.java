@@ -113,6 +113,18 @@ public final class MainActivity extends Activity implements AirPlayManager.State
         connectBtn.setOnClickListener(v -> toggleConnection());
         bar.addView(connectBtn);
 
+        Button homeBtn = new Button(this);
+        homeBtn.setAllCaps(false);
+        homeBtn.setText("Lecteur");
+        homeBtn.setOnClickListener(v -> web.loadUrl(HOME));
+        bar.addView(homeBtn);
+
+        Button reloadBtn = new Button(this);
+        reloadBtn.setAllCaps(false);
+        reloadBtn.setText("↻");
+        reloadBtn.setOnClickListener(v -> web.reload());
+        bar.addView(reloadBtn);
+
         TextView volLabel = new TextView(this);
         volLabel.setText("  Volume ampli");
         volLabel.setTextColor(Color.WHITE);
@@ -319,6 +331,10 @@ public final class MainActivity extends Activity implements AirPlayManager.State
                 return workletResponse(r.getUrl());
             }
 
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                Log.i(TAG, "page: " + url + " | session Deezer : " + (hasDeezerSession() ? "oui" : "non"));
+            }
+
             @Override public void onPageFinished(WebView v, String url) {
                 v.evaluateJavascript(hookJs, null);   // fallback for older WebViews (no-op if already injected)
                 CookieManager.getInstance().flush();
@@ -330,6 +346,12 @@ public final class MainActivity extends Activity implements AirPlayManager.State
                 return true;
             }
         });
+    }
+
+    /** True when Deezer's login cookie is present (its value is never logged). */
+    private static boolean hasDeezerSession() {
+        String c = CookieManager.getInstance().getCookie("https://www.deezer.com");
+        return c != null && (c.contains("arl=") || c.contains("sid="));
     }
 
     private android.webkit.WebResourceResponse workletResponse(android.net.Uri url) {
