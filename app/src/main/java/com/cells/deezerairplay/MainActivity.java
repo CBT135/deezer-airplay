@@ -363,13 +363,13 @@ public final class MainActivity extends Activity implements AirPlayManager.State
             }
 
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
-                Log.i(TAG, "page: " + url + " | session Deezer : " + (hasDeezerSession() ? "oui" : "non"));
+                Log.i(TAG, "page: " + stripQuery(url) + " | session Deezer : " + (hasDeezerSession() ? "oui" : "non"));
                 // Deezer's home sends a signed-in tablet to its offers page: go back to the player instead
                 if (isOffersPage(url) && hasDeezerSession() && !offersRedirectDone) {
                     offersRedirectDone = true;
                     String target = startUrl();
                     if (!isOffersPage(target)) {
-                        Log.i(TAG, "offres -> lecteur : " + target);
+                        Log.i(TAG, "offres -> lecteur : " + stripQuery(target));
                         v.stopLoading();
                         v.loadUrl(target);
                     }
@@ -377,7 +377,7 @@ public final class MainActivity extends Activity implements AirPlayManager.State
             }
 
             @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
-                if (isPlayerPage(url)) prefs.edit().putString("lastPlayerUrl", url).apply();
+                if (isPlayerPage(url)) prefs.edit().putString("lastPlayerUrl", stripQuery(url)).apply();
             }
 
             @Override public void onPageFinished(WebView v, String url) {
@@ -398,8 +398,18 @@ public final class MainActivity extends Activity implements AirPlayManager.State
     /** Last Deezer player page visited (SPA navigation included), else the generic entry point. */
     private String startUrl() {
         String last = prefs.getString("lastPlayerUrl", null);
+        if (last != null) last = stripQuery(last);
         if (last != null && !isPlayerPage(last)) last = null;
         return last != null ? last : HOME;
+    }
+
+    /** Drops "?..." and "#...": Deezer may put the login token (arl) there. */
+    private static String stripQuery(String url) {
+        if (url == null) return null;
+        int q = url.indexOf('?');
+        int h = url.indexOf('#');
+        int cut = q < 0 ? h : (h < 0 ? q : Math.min(q, h));
+        return cut < 0 ? url : url.substring(0, cut);
     }
 
     private static boolean isOffersPage(String url) {
