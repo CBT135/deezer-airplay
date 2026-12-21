@@ -7,6 +7,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import com.cells.deezerairplay.core.MdnsProbe;
+
 import java.net.Inet4Address;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
@@ -55,7 +57,23 @@ public final class DeviceDiscovery {
         this.callback = callback;
     }
 
+    /** Our own DNS-SD query, in addition to NsdManager (unreliable on some Huawei/EMUI builds). */
+    public void refresh() {
+        new Thread(() -> {
+            List<MdnsProbe.Result> res = MdnsProbe.discover(2500);
+            main.post(() -> {
+                for (MdnsProbe.Result r : res) {
+                    boolean dup = false;
+                    for (Device d : found.values()) if (d.host.equals(r.host) && d.port == r.port) dup = true;
+                    if (!dup) found.put("probe:" + r.name + "@" + r.host, new Device(r.name, r.host, r.port, r.requireEncryption));
+                }
+                if (!res.isEmpty()) publish();
+            });
+        }, "raop-discovery").start();
+    }
+
     public void start() {
+        refresh();
         if (listener != null) return;
         listener = new NsdManager.DiscoveryListener() {
             @Override public void onStartDiscoveryFailed(String t, int e) { Log.w(TAG, "discovery failed " + e); listener = null; }
@@ -120,6 +138,7 @@ public final class DeviceDiscovery {
                         String host = i.getHost().getHostAddress();
                         if (!(i.getHost() instanceof Inet4Address) && host.contains("%")) host = host.substring(0, host.indexOf('%'));
                         found.put(raw, new Device(name, host, i.getPort(), enc));
+                        found.remove("probe:" + name + "@" + host);
                         publish();
                     }
                     resolveNext();

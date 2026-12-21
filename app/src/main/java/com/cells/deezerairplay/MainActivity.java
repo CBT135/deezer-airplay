@@ -176,7 +176,8 @@ public final class MainActivity extends Activity implements AirPlayManager.State
         String text;
         switch (s) {
             case CONNECTING:
-                text = "Connexion à l'ampli…";
+                text = airplay.getDetail() != null && airplay.getDetail().startsWith("recherche")
+                        ? "Connexion : " + airplay.getDetail() + "…" : "Connexion à l'ampli…";
                 break;
             case STREAMING:
                 long now = System.currentTimeMillis();
@@ -198,6 +199,7 @@ public final class MainActivity extends Activity implements AirPlayManager.State
     }
 
     private void chooseDevice() {
+        discovery.refresh();
         List<String> labels = new ArrayList<>();
         for (DeviceDiscovery.Device d : devices) labels.add(d.toString());
         labels.add("Saisir l'adresse IP…");
@@ -217,7 +219,7 @@ public final class MainActivity extends Activity implements AirPlayManager.State
         input.setText(prefs.getString("host", ""));
         new AlertDialog.Builder(this)
                 .setTitle("Adresse IP de l'ampli")
-                .setMessage("Port AirPlay par défaut : 5000. La détection automatique est plus fiable.")
+                .setMessage("Le port AirPlay est trouvé automatiquement. Tu peux aussi le préciser après « : ».")
                 .setView(input)
                 .setPositiveButton("OK", (d, w) -> {
                     String t = input.getText().toString().trim();
@@ -270,6 +272,11 @@ public final class MainActivity extends Activity implements AirPlayManager.State
         else if (s != RaopClient.State.CONNECTING) StreamService.stop(this);
         if (s == RaopClient.State.ERROR) Toast.makeText(this, "AirPlay : " + detail, Toast.LENGTH_LONG).show();
         updateButtons();
+    }
+
+    @Override
+    public void onDeviceResolved(DeviceDiscovery.Device d) {
+        saveDevice(d);
     }
 
     // ------------------------------------------------------------------ WebView

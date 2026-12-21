@@ -5,6 +5,7 @@ import android.os.Looper;
 import android.util.Base64;
 import android.util.Log;
 
+import com.cells.deezerairplay.core.MdnsProbe;
 import com.cells.deezerairplay.core.RaopClient;
 
 import java.io.IOException;
@@ -19,6 +20,9 @@ public final class AirPlayManager implements RaopClient.Listener {
 
     public interface StateListener {
         void onState(RaopClient.State state, String detail);
+
+        /** The receiver's real AirPlay port (or name) was found: remember it. */
+        void onDeviceResolved(DeviceDiscovery.Device device);
     }
 
     private static final String TAG = "DeezerAirPlay";
@@ -42,6 +46,7 @@ public final class AirPlayManager implements RaopClient.Listener {
     private volatile String detail;
     private volatile long lastPcmMs, lastSoundMs;
     private volatile boolean hooked;
+    private volatile boolean quiet;   // hides the first failure while we look for the right port
 
     private AirPlayManager() {}
 
@@ -70,8 +75,33 @@ public final class AirPlayManager implements RaopClient.Listener {
         volume = initialVolume;
         client.setVolume(initialVolume); // stored only, not sent while disconnected
         exec.execute(() -> {
+            quiet = true;
             try {
                 client.connect(d.host, d.port, d.requireEncryption);
+                quiet = false;
+                return;
+            } catch (IOException e) {
+                Log.w(TAG, "connect to " + d.host + ":" + d.port + " failed: " + e.getMessage());
+            }
+            // Wrong or changed port: ask the receiver which port its AirPlay service uses
+            onState(RaopClient.State.CONNECTING, "recherche du port AirPlay de " + d.host);
+            MdnsProbe.Result r = MdnsProbe.resolveHost(d.host, 2500);
+            quiet = false;
+            if (r == null) {
+                onState(RaopClient.State.ERROR, "aucun service AirPlay trouvé sur " + d.host
+                        + ". Vérifie que l'ampli est allumé (ou en veille réseau) et sur le même Wi-Fi.");
+                return;
+            }
+            Log.i(TAG, "resolved " + r);
+            String name = d.name.equals(d.host) ? r.name : d.name;
+            final DeviceDiscovery.Device fixed = new DeviceDiscovery.Device(name, d.host, r.port,
+                    r.requireEncryption || d.requireEncryption);
+            deviceName = name;
+            main.post(() -> {
+                for (StateListener l : listeners) l.onDeviceResolved(fixed);
+            });
+            try {
+                client.connect(fixed.host, fixed.port, fixed.requireEncryption);
             } catch (IOException e) {
                 Log.w(TAG, "connect failed", e);
             }
@@ -108,6 +138,7 @@ public final class AirPlayManager implements RaopClient.Listener {
 
     @Override
     public void onState(final RaopClient.State s, final String d) {
+        if (quiet && s == RaopClient.State.ERROR) return;
         state = s;
         detail = d;
         Log.i(TAG, "state " + s + " " + d);
