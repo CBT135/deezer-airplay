@@ -114,12 +114,6 @@ public final class MainActivity extends Activity implements AirPlayManager.State
         connectBtn.setOnClickListener(v -> toggleConnection());
         bar.addView(connectBtn);
 
-        Button reloadBtn = new Button(this);
-        reloadBtn.setAllCaps(false);
-        reloadBtn.setText("↻");
-        reloadBtn.setOnClickListener(v -> web.reload());
-        bar.addView(reloadBtn);
-
         TextView volLabel = new TextView(this);
         volLabel.setText("  Volume ampli");
         volLabel.setTextColor(Color.WHITE);

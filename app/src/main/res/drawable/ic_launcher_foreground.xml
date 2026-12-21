@@ -12,11 +12,11 @@
     <path android:fillColor="#FFFFFF"
         android:pathData="M48.5,35 C49,43 58,44 58,54 C56,48.5 52.5,46 48.5,46 Z" />
     <!-- sound waves -->
-    <path android:strokeColor="#FFB84D" android:strokeWidth="4.5" android:strokeLineCap="round"
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round"
         android:pathData="M64.5,45.5 A12,12 0 0 1 64.5,62.5" />
-    <path android:strokeColor="#FFB84D" android:strokeWidth="4.5" android:strokeLineCap="round"
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round"
         android:pathData="M70.1,39.9 A20,20 0 0 1 70.1,68.1" />
-    <path android:strokeColor="#FFB84D" android:strokeWidth="4.5" android:strokeLineCap="round"
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round"
         android:fillColor="#00000000"
         android:pathData="M75.8,34.2 A28,28 0 0 1 75.8,73.8" />
 </vector>
