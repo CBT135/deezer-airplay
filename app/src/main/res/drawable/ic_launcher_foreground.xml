@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original icon: a music note sending sound waves -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- note head -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M30,68 a9,7 -20 1,0 18,0 a9,7 -20 1,0 -18,0 Z" />
+    <!-- stem -->
+    <path android:fillColor="#FFFFFF" android:pathData="M44.5,35 L48.5,35 L48.5,68 L44.5,68 Z" />
+    <!-- flag -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M48.5,35 C49,43 58,44 58,54 C56,48.5 52.5,46 48.5,46 Z" />
+    <!-- sound waves -->
+    <path android:strokeColor="#FFB84D" android:strokeWidth="4.5" android:strokeLineCap="round"
+        android:pathData="M64.5,45.5 A12,12 0 0 1 64.5,62.5" />
+    <path android:strokeColor="#FFB84D" android:strokeWidth="4.5" android:strokeLineCap="round"
+        android:pathData="M70.1,39.9 A20,20 0 0 1 70.1,68.1" />
+    <path android:strokeColor="#FFB84D" android:strokeWidth="4.5" android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M75.8,34.2 A28,28 0 0 1 75.8,73.8" />
+</vector>

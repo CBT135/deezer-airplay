@@ -53,6 +53,7 @@
   var WORKLET_URL = location.origin + '/__dzap/capture-worklet.js';
   var ctx = null, bus = null, monitor = null;
   var hooked = (typeof WeakSet !== 'undefined') ? new WeakSet() : null;
+  var elements = [];   // hooked media elements, to know when something is playing
 
   function isActive() {
     var active = false;
@@ -114,6 +115,7 @@
     if (ctx) return ctx;
     var AC = window.AudioContext || window.webkitAudioContext;
     try { ctx = new AC({ sampleRate: 44100 }); } catch (e) { ctx = new AC(); }
+    ctx.onstatechange = function () { DzAirPlay.log('AudioContext ' + ctx.state); };
     bus = ctx.createGain();              // every media element feeds this bus
     monitor = ctx.createGain();
     monitor.connect(ctx.destination);
@@ -134,9 +136,21 @@
     } else {
       useScriptProcessor();
     }
-    // keep the tablet speaker state right even before the capture node is ready
-    setInterval(function () { if (monitor) isActive(); }, 1000);
+    // keep the tablet speaker state right, and wake the audio engine whenever music is playing:
+    // a context left "suspended" would silently swallow the first playback
+    setInterval(function () {
+      if (monitor) isActive();
+      if (ctx.state !== 'running' && elements.some(function (el) { return !el.paused; })) resume('watchdog');
+    }, 500);
     return ctx;
+  }
+
+  function resume(why) {
+    if (!ctx || ctx.state === 'running') return;
+    try {
+      ctx.resume().then(function () { DzAirPlay.log('AudioContext resumed (' + why + ')'); },
+                        function (e) { DzAirPlay.log('resume failed: ' + e); });
+    } catch (e) {}
   }
 
   function hook(el) {
@@ -146,6 +160,7 @@
     try {
       var c = ensureContext();
       c.createMediaElementSource(el).connect(bus);
+      elements.push(el);
       DzAirPlay.hooked();
     } catch (e) {
       DzAirPlay.log('hook error: ' + e);
@@ -155,11 +170,21 @@
   var origPlay = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function () {
     hook(this);
-    if (ctx && ctx.state !== 'running') { try { ctx.resume(); } catch (e) {} }
+    resume('play');
     return origPlay.apply(this, arguments);
   };
 
   document.addEventListener('play', function (e) {
-    if (e.target instanceof HTMLMediaElement) hook(e.target);
+    if (e.target instanceof HTMLMediaElement) { hook(e.target); resume('play event'); }
   }, true);
+  document.addEventListener('playing', function (e) {
+    if (e.target instanceof HTMLMediaElement) { hook(e.target); resume('playing event'); }
+  }, true);
+
+  // Prepare the audio engine and load the capture worklet as soon as the page exists,
+  // so they are ready before the first track starts.
+  if (window.top === window) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureContext);
+    else ensureContext();
+  }
 })();

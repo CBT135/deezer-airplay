@@ -114,12 +114,6 @@ public final class MainActivity extends Activity implements AirPlayManager.State
         connectBtn.setOnClickListener(v -> toggleConnection());
         bar.addView(connectBtn);
 
-        Button homeBtn = new Button(this);
-        homeBtn.setAllCaps(false);
-        homeBtn.setText("Lecteur");
-        homeBtn.setOnClickListener(v -> web.loadUrl(startUrl()));
-        bar.addView(homeBtn);
-
         Button reloadBtn = new Button(this);
         reloadBtn.setAllCaps(false);
         reloadBtn.setText("↻");
